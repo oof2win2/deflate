@@ -22,4 +22,14 @@ struct LZ77Symbol {
      * match length
      */
     uint16_t length;
+    //
+    // overload eq for easy tests
+    bool operator==(const LZ77Symbol& other) const {
+        if (is_match != other.is_match) return false;
+        if (literal != other.literal) return false;
+        if (distance != other.distance) return false;
+        if (length != other.length) return false;
+
+        return true;
+    }
 };

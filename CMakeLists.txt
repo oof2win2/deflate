@@ -23,6 +23,7 @@ add_executable(
   tests
   src/bitops/bitops_test.cpp
   src/utils/circular_arr_test.cpp
+  src/lz77/compress_test.cpp
 )
 target_link_libraries(
   tests
