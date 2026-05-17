@@ -1,7 +1,12 @@
+#include <fstream>
 #include <iostream>
+#include "bitops/bitwriter.hpp"
 
 int main() {
-    std::cout << "Hello World!" << std::endl;
-    std::cout << "Hello World!" << std::endl;
+    std::ofstream out("output.bin", std::ios::binary);
+
+    BitWriter writer(out);
+    writer.writeBits(0b1010, 4);
+    writer.flush();
     return 0;
 }

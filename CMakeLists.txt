@@ -20,13 +20,14 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 
 add_executable(
-  hello_test
-  src/hello_test.cpp
+  tests
+  src/bitops/bitops_test.cpp
+  src/utils/circular_arr_test.cpp
 )
 target_link_libraries(
-  hello_test
+  tests
   GTest::gtest_main
 )
 
 include(GoogleTest)
-gtest_discover_tests(hello_test)
+gtest_discover_tests(tests)
