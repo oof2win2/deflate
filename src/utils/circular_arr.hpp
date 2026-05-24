@@ -8,14 +8,14 @@
 template <typename T>
 struct CircularArray {
    private:
-       uint8_t start;
-       uint8_t _len;
-       uint8_t max_size;
+       size_t start;
+       size_t _len;
+       size_t max_size;
 
        T* data;
 
    public:
-       CircularArray(uint8_t size) {
+       CircularArray(size_t size) {
            this->max_size = size;
            this->start = 0;
            this->_len = 0;
@@ -26,7 +26,7 @@ struct CircularArray {
            delete[] this->data;
        }
 
-       uint8_t len() {
+       size_t len() {
            return this->_len;
        }
 
@@ -36,7 +36,7 @@ struct CircularArray {
            this->data[(this->start + this->_len++) % this->max_size] = value;
        }
 
-       T get_i(uint8_t index) {
+       T get_i(size_t index) {
            return this->data[(this->start + index) % this->max_size];
        }
 
