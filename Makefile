@@ -1,17 +1,24 @@
-all:
-	make configure && make build && make run
+.PHONY: all clean configure build run test
+
+all: run
+
+run: build
+	./out/build/compressor
+
+clean:
+	rm -rf out
+	rm -rf .cache
+	rm *.bin
 
 configure:
+	mkdir -p out
 	cmake -S . -B out/build \
 		-D CMAKE_BUILD_TYPE=Debug \
 		-D CMAKE_EXPORT_COMPILE_COMMANDS=true
 	ln -sf ./out/build/compile_commands.json .
 
-build:
+build: configure
 	cd out/build && make
 
-run:
-	./out/build/compressor
-
-test:
-	make configure && make build && cd out/build && ctest
+test: configure build
+	cd out/build && ctest
