@@ -91,3 +91,18 @@ TEST(LZ77_Compress, NoMatches) {
     }
 }
 
+// overlapping match - distance < length (run-length encoding)
+// ie the match appears twice
+TEST(LZ77_Compress, OverlappingMatch) {
+    // "ABCABCABC" — first ABC are literals, then match length 6 distance 3
+    std::vector<uint8_t> input = {'A', 'B', 'C', 'A', 'B', 'C', 'A', 'B', 'C'};
+    LZ77Compressor compressor(input);
+    compressor.processAll();
+    auto& out = compressor.getOutput();
+
+    EXPECT_EQ(out.size(), 4u);
+    EXPECT_EQ(out[0], (LZ77Symbol {false, 'A', 0, 0}));
+    EXPECT_EQ(out[1], (LZ77Symbol {false, 'B', 0, 0}));
+    EXPECT_EQ(out[2], (LZ77Symbol {false, 'C', 0, 0}));
+    EXPECT_EQ(out[3], (LZ77Symbol {true, 0, 6, 3}));
+}
