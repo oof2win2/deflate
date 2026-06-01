@@ -3,12 +3,11 @@
 all: run
 
 run: build
-	./out/build/compressor
+	./out/build/deflate
 
 clean:
 	rm -rf out
 	rm -rf .cache
-	rm *.bin
 
 configure:
 	mkdir -p out
