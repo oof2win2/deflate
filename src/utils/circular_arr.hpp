@@ -1,9 +1,6 @@
 #pragma once
 
-#include <algorithm>
-#include <cstdint>
 #include <cstdlib>
-#include <stdexcept>
 
 
 template <typename T>
@@ -27,7 +24,7 @@ struct CircularArray {
 		   delete[] this->data;
 	   }
 
-	   size_t len() {
+	   size_t len() const {
 		   return this->_len;
 	   }
 
@@ -43,7 +40,7 @@ struct CircularArray {
 				this->_len++;
 	   }
 
-	   T get_i(size_t index) {
+	   T get_i(size_t index) const {
 		   return this->data[(this->start + index) % this->max_size];
 	   }
 };

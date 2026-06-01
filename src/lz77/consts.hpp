@@ -1,5 +1,5 @@
 #pragma once
 
-#include <cstdint>
+#include <cstddef>
 
-constexpr uint8_t LZ77_WINDOW_SIZE = 32768;
+constexpr size_t LZ77_WINDOW_SIZE = 32768;

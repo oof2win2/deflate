@@ -50,7 +50,7 @@ public:
         } while (hasNext);
     }
 
-    auto getOutput() {
+    std::vector<LZ77Symbol>& getOutput() {
         return this->outputBuffer;
     }
 
@@ -58,14 +58,14 @@ private:
     /**
      * find the longest match from the current cursor position in the match buffer
      */
-    Match findLongestMatch(size_t currentPos) {
+    Match findLongestMatch(size_t currentPos) const {
         Match best = {0, 0}; // length, distance
 
         size_t windowStart = (currentPos > 32768) ? currentPos - 32768 : 0;
 
         // check every starting position in the window
         for (size_t i = windowStart; i < currentPos; ++i) {
-            uint16_t length = 0;
+            size_t length = 0;
             // count how many bytes match
             while (length < 258 &&
                    (currentPos + length) < data.size() &&
@@ -75,7 +75,7 @@ private:
 
             if (length >= 3 && length > best.length) {
                 best.length = length;
-                best.distance = (uint16_t)(currentPos - i);
+                best.distance = (size_t)(currentPos - i);
             }
         }
         return best;
