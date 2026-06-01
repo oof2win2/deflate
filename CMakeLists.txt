@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.3.2)
-project(compressor)
-add_executable(${PROJECT_NAME} src/main.cpp)
+project(deflate)
+add_executable(${PROJECT_NAME} src/main.cpp src/utils/fnv1a.cpp)
 
 # GoogleTest requires at least C++17
 set(CMAKE_CXX_STANDARD 17)
@@ -21,6 +21,7 @@ enable_testing()
 
 add_executable(
   tests
+  src/utils/fnv1a.cpp
   src/bitops/bitops_test.cpp
   src/utils/circular_arr_test.cpp
   src/lz77/compress_test.cpp

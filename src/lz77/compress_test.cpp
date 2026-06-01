@@ -106,3 +106,26 @@ TEST(LZ77_Compress, OverlappingMatch) {
     EXPECT_EQ(out[2], (LZ77Symbol {false, 'C', 0, 0}));
     EXPECT_EQ(out[3], (LZ77Symbol {true, 0, 6, 3}));
 }
+
+// input larger than 32KB window - verify window slides correctly
+TEST(LZ77_Compress, WindowSlide) {
+    // input is 40000 bytes where each byte equals its index mod 256
+    // after compression, no match should reference a distance > 32768
+    std::vector<uint8_t> input;
+    for (size_t i = 0; i < 40000; i++) {
+        input.push_back(i % 256);
+    }
+
+    LZ77Compressor compressor(input);
+    compressor.processAll();
+    auto& out = compressor.getOutput();
+
+    EXPECT_GT(out.size(), 0u);
+
+    // every match must have distance <= 32768 (the window size)
+    for (auto& sym : out) {
+        if (sym.is_match) {
+            EXPECT_LE(sym.distance, 32768u);
+        }
+    }
+}
