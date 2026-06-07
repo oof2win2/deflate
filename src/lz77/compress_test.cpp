@@ -32,7 +32,7 @@ TEST(LZ77_Compress, MatchInMiddle) {
     EXPECT_EQ(out[2], (LZ77Symbol{false, 0x2, 0, 0}));
     EXPECT_EQ(out[3], (LZ77Symbol{false, 0x3, 0, 0}));
 
-    EXPECT_EQ(out[4], (LZ77Symbol{true, 0x0, 3, 4}));
+    EXPECT_EQ(out[4], (LZ77Symbol{true, 0x0, 4, 3}));
 
     EXPECT_EQ(out[5], (LZ77Symbol{false, 0x4, 0, 0}));
 }
@@ -49,7 +49,7 @@ TEST(LZ77_Compress, MatchAtEnd) {
     EXPECT_EQ(out[2], (LZ77Symbol{false, 3, 0, 0}));
     EXPECT_EQ(out[3], (LZ77Symbol{false, 4, 0, 0}));
     EXPECT_EQ(out[4], (LZ77Symbol{false, 5, 0, 0}));
-    EXPECT_EQ(out[5], (LZ77Symbol{true, 0, 3, 5}));
+    EXPECT_EQ(out[5], (LZ77Symbol{true, 0, 5, 3}));
 }
 
 // empty input - should produce no output
@@ -67,7 +67,7 @@ TEST(LZ77_Compress, RunLength) {
     // First byte is a literal
     EXPECT_EQ(out[0], (LZ77Symbol{false, 0xAA, 0, 0}));
     // Second: match of length 99, distance 1 (overlap run-length)
-    EXPECT_EQ(out[1], (LZ77Symbol{true, 0, 99, 1}));
+    EXPECT_EQ(out[1], (LZ77Symbol{true, 0, 1, 99}));
     EXPECT_EQ(out.size(), 2u);
 }
 
@@ -80,8 +80,8 @@ TEST(LZ77_Compress, NoMatches) {
     auto out = compressAll(input);
 
     EXPECT_EQ(out.size(), 200u);
-    for (int i = 0; i < 200; i++) {
-        EXPECT_EQ(out[i], (LZ77Symbol{false, static_cast<uint8_t>(i), 0, 0}));
+    for (uint8_t i = 0; i < 200; i++) {
+        EXPECT_EQ(out[i], (LZ77Symbol{false, i, 0, 0}));
     }
 }
 
@@ -96,7 +96,7 @@ TEST(LZ77_Compress, OverlappingMatch) {
     EXPECT_EQ(out[0], (LZ77Symbol{false, 'A', 0, 0}));
     EXPECT_EQ(out[1], (LZ77Symbol{false, 'B', 0, 0}));
     EXPECT_EQ(out[2], (LZ77Symbol{false, 'C', 0, 0}));
-    EXPECT_EQ(out[3], (LZ77Symbol{true, 0, 6, 3}));
+    EXPECT_EQ(out[3], (LZ77Symbol{true, 0, 3, 6}));
 }
 
 // input larger than 32KB window - verify window slides correctly

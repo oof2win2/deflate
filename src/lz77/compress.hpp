@@ -194,6 +194,6 @@ private:
     }
 
     void emitMatch(uint16_t length, uint16_t distance) {
-        onSymbol(LZ77Symbol{true, 0, length, distance});
+        onSymbol(LZ77Symbol{true, 0, distance, length});
     }
 };
