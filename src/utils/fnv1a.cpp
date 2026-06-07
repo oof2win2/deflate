@@ -3,9 +3,6 @@
 #include <vector>
 #include "fnv1a.hpp"
 
-constexpr uint32_t FNV_OFFSET_BASIS = 0xcbf29ce484222325;
-constexpr uint32_t FNV_PRIME = 0x100000001b3;
-
 
 /**
  * fnv1a hash, given an array of integers and the number of them to hash
