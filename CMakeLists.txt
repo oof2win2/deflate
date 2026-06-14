@@ -26,6 +26,8 @@ add_executable(
   src/utils/circular_arr_test.cpp
   src/lz77/compress_test.cpp
   src/lz77/decompress_test.cpp
+  src/huffman/huffman_tree.cpp
+  src/huffman/huffman_tree_test.cpp
 )
 target_link_libraries(
   tests
