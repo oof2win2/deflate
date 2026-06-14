@@ -1,5 +1,6 @@
 #include "bitreader.hpp"
 #include "bitwriter.hpp"
+#include <fstream>
 #include <gtest/gtest.h>
 
 // Demonstrate some basic assertions.

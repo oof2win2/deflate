@@ -13,8 +13,8 @@
 inline uint16_t reverse_bits(uint16_t value, int width) {
     uint16_t result = 0;
     for (int i = 0; i < width; i++) {
-        result = static_cast<uint16_t>((result << 1) | (value & 1));
-        value = static_cast<uint16_t>(value >> 1);
+        result = (result << 1) | (value & 1);
+        value = value >> 1;
     }
     return result;
 }
@@ -160,7 +160,7 @@ private:
         LengthCode lc = length_to_code[s.length];
         write_litlen(lc.base);
         if (lc.extra_bits > 0) {
-            uint16_t extra = static_cast<uint16_t>(s.length - LENGTH_INFO[lc.base - 257].base);
+            uint16_t extra = s.length - LENGTH_INFO[lc.base - 257].base;
             writer.writeBits(extra, lc.extra_bits);
         }
 
@@ -168,7 +168,7 @@ private:
         DistanceCode dc = distance_to_code[s.distance];
         writer.writeBits(fixed_dist_codes[dc.base], fixed_dist_lengths[dc.base]);
         if (dc.extra_bits > 0) {
-            uint16_t extra = static_cast<uint16_t>(s.distance - DIST_INFO[dc.base].base);
+            uint16_t extra = s.distance - DIST_INFO[dc.base].base;
             writer.writeBits(extra, dc.extra_bits);
         }
     }

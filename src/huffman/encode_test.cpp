@@ -69,23 +69,23 @@ static std::vector<uint8_t> bytes(const std::string& s) {
     return std::vector<uint8_t>(s.begin(), s.end());
 }
 
-TEST(FixedHuffmanEncode, Empty) {
+TEST(DeflateEncode, Empty) {
     expectRoundTrip({});
 }
 
-TEST(FixedHuffmanEncode, SingleByte) {
+TEST(DeflateEncode, SingleByte) {
     expectRoundTrip(bytes("x"));
 }
 
-TEST(FixedHuffmanEncode, LiteralsOnlyNoMatches) {
+TEST(DeflateEncode, LiteralsOnlyNoMatches) {
     expectRoundTrip(bytes("abcdef"));
 }
 
-TEST(FixedHuffmanEncode, SmallMatch) {
+TEST(DeflateEncode, SmallMatch) {
     expectRoundTrip(bytes("abcabcabc"));
 }
 
-TEST(FixedHuffmanEncode, AllByteValuesTwice) {
+TEST(DeflateEncode, AllByteValuesTwice) {
     // bytes 0..255 then 0..255 again: exercises both the 8-bit (0-143) and
     // 9-bit (144-255) literal code ranges, plus matches.
     std::vector<uint8_t> input;
@@ -94,14 +94,14 @@ TEST(FixedHuffmanEncode, AllByteValuesTwice) {
     expectRoundTrip(input);
 }
 
-TEST(FixedHuffmanEncode, LongRun) {
+TEST(DeflateEncode, LongRun) {
     // 1000 identical bytes: long distance-1 matches, exercising length codes
     // that carry extra bits.
     std::vector<uint8_t> input(1000, 'A');
     expectRoundTrip(input);
 }
 
-TEST(FixedHuffmanEncode, RepeatedSentence) {
+TEST(DeflateEncode, RepeatedSentence) {
     std::string s = "the quick brown fox jumps over the lazy dog. ";
     std::string input;
     for (int i = 0; i < 30; i++) input += s;

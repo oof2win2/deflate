@@ -1,16 +1,16 @@
 #pragma once
 
 #include <cstdint>
-#include <fstream>
+#include <istream>
 
 struct BitReader {
 private:
     uint8_t buffer = 0;
     int bit_count = 0;
-    std::ifstream& in;
+    std::istream& in;
 
 public:
-    BitReader(std::ifstream& in) : in(in) {}
+    BitReader(std::istream& in) : in(in) {}
 
     bool readBit() {
         if (bit_count == 0) {

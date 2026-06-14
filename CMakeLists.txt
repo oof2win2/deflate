@@ -30,7 +30,8 @@ add_executable(
   src/lz77/decompress_test.cpp
   src/huffman/huffman_tree.cpp
   src/huffman/huffman_tree_test.cpp
-  src/huffman/fixed_encode_test.cpp
+  src/huffman/encode_test.cpp
+  src/huffman/decode_test.cpp
 )
 target_link_libraries(
   tests
