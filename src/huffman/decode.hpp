@@ -66,8 +66,9 @@ private:
     std::vector<int> sorted_symbols;
 };
 
-// DEFLATE decoder. Currently supports dynamic Huffman blocks only (BTYPE=10);
-// stored (00) and fixed (01) blocks will throw.
+// DEFLATE decoder. Supports all three block types:
+//   stored (BTYPE=00, RFC 3.2.4), fixed Huffman (BTYPE=01, RFC 3.2.6),
+//   and dynamic Huffman (BTYPE=10, RFC 3.2.7).
 class DeflateDecoder {
 public:
     explicit DeflateDecoder(BitReader& reader) : reader(reader) {}
@@ -79,10 +80,11 @@ public:
         do {
             final_block = this->reader.readBit();
             int block_type = this->reader.readBits(2);
-            if (block_type == 2) {
-                decode_dynamic();
-            } else {
-                throw std::runtime_error("unsupported block type (only dynamic Huffman for now)");
+            switch (block_type) {
+                case 0: decode_stored(); break;
+                case 1: decode_fixed(); break;
+                case 2: decode_dynamic(); break;
+                default: throw std::runtime_error("reserved block type 3");
             }
         } while (!final_block);
         return this->output;
@@ -91,6 +93,38 @@ public:
 private:
     BitReader& reader;
     std::vector<uint8_t> output;
+
+    // Read a stored (uncompressed) block (RFC 1951 3.2.4).
+    void decode_stored() {
+        this->reader.alignToByte();
+        int length = this->reader.readBits(16);
+        int length_complement = this->reader.readBits(16);
+        if ((length ^ length_complement) != 0xFFFF) {
+            throw std::runtime_error("stored block length/complement mismatch");
+        }
+        for (int i = 0; i < length; i++) {
+            this->output.push_back(this->reader.readBits(8));
+        }
+    }
+
+    // Read a fixed-Huffman block (RFC 1951 3.2.6).
+    void decode_fixed() {
+        // literal/length code lengths: 0-143 -> 8, 144-255 -> 9,
+        // 256-279 -> 7, 280-287 -> 8 (all 288 symbols participate, even though
+        // 286-287 never appear)
+        std::vector<uint8_t> litlen_lengths(288);
+        for (int symbol = 0;   symbol <= 143; symbol++) litlen_lengths[symbol] = 8;
+        for (int symbol = 144; symbol <= 255; symbol++) litlen_lengths[symbol] = 9;
+        for (int symbol = 256; symbol <= 279; symbol++) litlen_lengths[symbol] = 7;
+        for (int symbol = 280; symbol <= 287; symbol++) litlen_lengths[symbol] = 8;
+
+        // distance codes 0-29 all get 5-bit codes
+        std::vector<uint8_t> dist_lengths(30, 5);
+
+        HuffmanDecoder litlen_decoder(litlen_lengths);
+        HuffmanDecoder dist_decoder(dist_lengths);
+        decode_huffman_block(litlen_decoder, dist_decoder, /*has_distance_codes=*/true);
+    }
 
     // Read a dynamic-Huffman block (RFC 1951 3.2.7).
     void decode_dynamic() {

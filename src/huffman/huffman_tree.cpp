@@ -53,7 +53,7 @@ std::vector<uint8_t> build_huffman_tree(const uint32_t* freqs, uint16_t num_symb
     for (uint16_t i = 0; i < num_symbols; i++) {
         if (freqs[i] == 0) continue;
         pool.push_back(HuffmanNode{ freqs[i], i, true, 0, 0 });
-        heap.push_back(static_cast<uint16_t>(pool.size() - 1));
+        heap.push_back(pool.size() - 1);
         std::push_heap(heap.begin(), heap.end(), cmp);
     }
 
@@ -79,7 +79,7 @@ std::vector<uint8_t> build_huffman_tree(const uint32_t* freqs, uint16_t num_symb
             first,
             second
         });
-        heap.push_back(static_cast<uint16_t>(pool.size() - 1));
+        heap.push_back(pool.size() - 1);
         std::push_heap(heap.begin(), heap.end(), cmp);
     }
 

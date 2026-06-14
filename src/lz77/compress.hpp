@@ -181,7 +181,7 @@ private:
      */
     int measureMatch(size_t curPos, size_t matchPos, size_t maxLen) const {
         int len = 0;
-        while (static_cast<size_t>(len) < maxLen) {
+        while (len < maxLen) {
             if (readAtAbsolutePos(curPos + len) != readAtAbsolutePos(matchPos + len)) break;
             len++;
         }

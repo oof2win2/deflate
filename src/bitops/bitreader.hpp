@@ -37,4 +37,11 @@ public:
         }
         return value;
     }
+
+    // discard the remaining bits in the current partial byte so the next read
+    // starts at a byte boundary. required before the LEN/NLEN fields of a
+    // stored block - rfc1951 3.2.4
+    void alignToByte() {
+        bit_count = 0;
+    }
 };

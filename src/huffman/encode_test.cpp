@@ -90,7 +90,7 @@ TEST(DeflateEncode, AllByteValuesTwice) {
     // 9-bit (144-255) literal code ranges, plus matches.
     std::vector<uint8_t> input;
     for (int pass = 0; pass < 2; pass++)
-        for (int v = 0; v < 256; v++) input.push_back(static_cast<uint8_t>(v));
+        for (int v = 0; v < 256; v++) input.push_back(v);
     expectRoundTrip(input);
 }
 
