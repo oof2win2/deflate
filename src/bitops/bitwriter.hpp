@@ -1,16 +1,16 @@
 #pragma once
 
 #include <cstdint>
-#include <fstream>
+#include <ostream>
 
 struct BitWriter {
 private:
     uint8_t buffer = 0;
     int bit_count = 0;
-    std::ofstream& out;
+    std::ostream& out;
 
 public:
-    BitWriter(std::ofstream& out) : out(out) {}
+    BitWriter(std::ostream& out) : out(out) {}
 
     void writeBits(uint32_t value, int count) {
         for (int i = 0; i < count; i++) {

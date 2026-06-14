@@ -19,6 +19,8 @@ FetchContent_MakeAvailable(googletest)
 
 enable_testing()
 
+find_package(ZLIB REQUIRED)
+
 add_executable(
   tests
   src/utils/fnv1a.cpp
@@ -28,10 +30,12 @@ add_executable(
   src/lz77/decompress_test.cpp
   src/huffman/huffman_tree.cpp
   src/huffman/huffman_tree_test.cpp
+  src/huffman/fixed_encode_test.cpp
 )
 target_link_libraries(
   tests
   GTest::gtest_main
+  ZLIB::ZLIB
 )
 
 include(GoogleTest)
