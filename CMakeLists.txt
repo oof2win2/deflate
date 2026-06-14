@@ -3,7 +3,7 @@ project(deflate)
 add_executable(${PROJECT_NAME} src/main.cpp src/utils/fnv1a.cpp)
 
 # GoogleTest requires at least C++17
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)

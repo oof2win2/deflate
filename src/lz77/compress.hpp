@@ -4,6 +4,7 @@
 #include "../utils/fnv1a.hpp"
 #include "shared.hpp"
 #include "consts.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
