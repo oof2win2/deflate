@@ -7,6 +7,10 @@ constexpr size_t HUFFMAN_BLOCK_SIZE = 16384;
 constexpr size_t HUFFMAN_VALUE_COUNT = 286;
 constexpr size_t HUFFMAN_LENGTH_COUNT = 30;
 
+// RFC 1951 caps every Huffman code at 15 bits (lit/len + distance), and the
+// code-length alphabet at 7 bits.
+constexpr int HUFFMAN_MAX_BITS = 15;
+
 struct LengthCode {
     uint16_t base;
     uint8_t extra_bits;
