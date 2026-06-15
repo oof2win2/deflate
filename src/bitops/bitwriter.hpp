@@ -35,4 +35,16 @@ public:
             out.put(buffer);
         }
     }
+
+    // discard the remaining bits in the current partial byte so the next write
+    // starts at a byte boundary. required before the LEN/NLEN fields of a stored
+    // block (rfc1951 3.2.4). the padding bits are left as 0 and ignored by the
+    // decoder.
+    void alignToByte() {
+        if (bit_count > 0) {
+            out.put(buffer);
+            buffer = 0;
+            bit_count = 0;
+        }
+    }
 };

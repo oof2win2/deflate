@@ -1,8 +1,13 @@
 #include "compress.hpp"
+#include "../huffman/encode.hpp"
 #include "shared.hpp"
 #include <cstdint>
-#include <gtest/gtest.h>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <vector>
+#include <zlib.h>
+#include <gtest/gtest.h>
 
 // helper: push all bytes through the streaming compressor and collect output.
 static std::vector<LZ77Symbol> compressAll(const std::vector<uint8_t>& input) {
@@ -117,4 +122,48 @@ TEST(LZ77_Compress, WindowSlide) {
             EXPECT_LE(sym.distance, 32768u);
         }
     }
+}
+
+// regression: round-tripping an input bigger than the 32 KB window used to
+// corrupt around byte 32540-32768 because absolute-position -> ring-index
+// translation was wrong once the window wrapped. Push the symbols through a
+// real DEFLATE encode and inflate with the system zlib to check the bytes.
+TEST(LZ77_Compress, BigInputRoundTripsThroughDeflate) {
+    // 60000 bytes: comfortably past the 32 KB window *and* past the point where
+    // the lookahead (258) straddles the wrap.
+    std::vector<uint8_t> input;
+    for (size_t i = 0; i < 60000; i++) input.push_back(static_cast<uint8_t>(i % 256));
+
+    std::vector<LZ77Symbol> symbols;
+    LZ77Compressor comp([&](LZ77Symbol s) { symbols.push_back(s); });
+    for (uint8_t b : input) comp.push(b);
+    comp.finish();
+
+    std::ostringstream out;
+    BitWriter writer(out);
+    BlockHuffmanEncoder enc(writer);
+    for (LZ77Symbol s : symbols) enc.handle_symbol(s);
+    enc.flush_dynamic(true);
+    writer.flush();
+    const std::string s = out.str();
+    std::vector<uint8_t> deflated(s.begin(), s.end());
+
+    // inflate with the system zlib (raw DEFLATE, wbits = -15)
+    z_stream strm = {};
+    ASSERT_EQ(inflateInit2(&strm, -15), Z_OK);
+    strm.next_in = const_cast<Bytef*>(deflated.data());
+    strm.avail_in = static_cast<uInt>(deflated.size());
+    std::vector<uint8_t> recovered;
+    unsigned char buf[4096];
+    int ret;
+    do {
+        strm.next_out = buf;
+        strm.avail_out = sizeof(buf);
+        ret = inflate(&strm, Z_NO_FLUSH);
+        recovered.insert(recovered.end(), buf, buf + (sizeof(buf) - strm.avail_out));
+    } while (ret == Z_OK);
+    inflateEnd(&strm);
+    ASSERT_EQ(ret, Z_STREAM_END) << "inflate error: " << (strm.msg ? strm.msg : "?");
+
+    EXPECT_EQ(recovered, input);
 }

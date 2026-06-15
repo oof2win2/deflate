@@ -63,9 +63,6 @@ private:
     CircularArray<uint8_t> window{LZ77_WINDOW_SIZE};
 
     // absolute stream tracking
-    // globalStreamOffset == the stream position of window[0].
-    // advances when old data is overwritten.
-    size_t globalStreamOffset = 0;
     size_t totalBytesPushed   = 0;
     size_t totalBytesProcessed = 0;
 
@@ -76,11 +73,24 @@ private:
     std::array<int, LZ77_WINDOW_SIZE> prev;
 
     /**
-     * read a byte at an absolute stream position (must still be in
-     * the window)
+     * the absolute stream position of the oldest byte still held in the
+     * window (i.e. window logical index 0). Before the window fills this is 0;
+     * once it fills it advances one step per pushed byte.
+     */
+    size_t windowFloor() const {
+        return totalBytesPushed > LZ77_WINDOW_SIZE
+                   ? totalBytesPushed - LZ77_WINDOW_SIZE
+                   : 0;
+    }
+
+    /**
+     * read a byte at an absolute stream position (must still be live in the
+     * window: windowFloor() <= absolutePos < totalBytesPushed). The ring is
+     * filled strictly sequentially, so absolute position `p` lives at logical
+     * index `p - windowFloor()`.
      */
     uint8_t readAtAbsolutePos(size_t absolutePos) const {
-        return window[absolutePos - globalStreamOffset];
+        return window[absolutePos - windowFloor()];
     }
 
     /**
@@ -154,8 +164,12 @@ private:
 
         // while there is another match to be found, process
         while (currentMatch != -1) {
-            // absolute pos must be within window
-            if (currentMatch + LZ77_WINDOW_SIZE < curPos) break;
+            // reject candidates that have fallen out of the window. Use the
+            // true window floor (totalBytesPushed - WINDOW), not curPos - WINDOW:
+            // totalBytesProcessed can lag totalBytesPushed by up to the
+            // lookahead (~258), so curPos - WINDOW could index slots that were
+            // already overwritten.
+            if (static_cast<size_t>(currentMatch) < windowFloor()) break;
             if (steps > LZ77_MAX_MATCH_LEN) break;
 
             int len = measureMatch(curPos, currentMatch, maxLen);

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.3.2)
 project(deflate)
-add_executable(${PROJECT_NAME} src/main.cpp src/utils/fnv1a.cpp)
+add_executable(${PROJECT_NAME} src/main.cpp src/utils/fnv1a.cpp src/huffman/huffman_tree.cpp)
 
 # GoogleTest requires at least C++17
 set(CMAKE_CXX_STANDARD 23)
@@ -32,6 +32,7 @@ add_executable(
   src/huffman/huffman_tree_test.cpp
   src/huffman/encode_test.cpp
   src/huffman/decode_test.cpp
+  src/zlib/container_test.cpp
 )
 target_link_libraries(
   tests

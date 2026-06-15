@@ -92,99 +92,47 @@ public:
     // write one DEFLATE block using fixed Huffman codes (BTYPE=01)
     // `is_final` controls the BFINAL bit.
     void flush(bool is_final) {
-        writer.writeBits(is_final ? 1 : 0, 1);  // BFINAL
-        writer.writeBits(0b01, 2);               // BTYPE = fixed Huffman
-
-        for (LZ77Symbol s : block_buffer) {
-            if (!s.is_match) {
-                write_litlen(s.literal);
-            } else {
-                write_match(s);
-            }
-        }
-
-        write_litlen(256);  // end of block
-
-        block_buffer.clear();
-        lit_len_freqs.fill(0);
-        dist_freqs.fill(0);
+        emit_fixed(is_final);
+        finish_block();
     }
 
     // write one DEFLATE block using dynamic Huffman codes (BTYPE=10).
     // the code trees are derived from the symbol frequencies gathered in
     // handle_symbol(). `is_final` controls the BFINAL bit.
     void flush_dynamic(bool is_final) {
-        // EOB (256) is always emitted exactly once per block but is never
-        // counted by handle_symbol, so account for it before building trees.
-        lit_len_freqs[256] = std::max(lit_len_freqs[256], 1u);
+        lit_len_freqs[256] = std::max(lit_len_freqs[256], 1u);  // EOB
+        DynamicPlan plan = prepare_dynamic();
+        emit_dynamic(plan, is_final);
+        finish_block();
+    }
 
-        // Build length-limited code lengths, guaranteeing >= 2 codes per tree
-        // so each alphabet is a complete prefix code (zlib forces this too).
-        auto litlen_lengths = build_deflate_lengths(lit_len_freqs.data(), HUFFMAN_VALUE_COUNT, 15);
-        auto dist_lengths   = build_deflate_lengths(dist_freqs.data(), HUFFMAN_LENGTH_COUNT, 15);
+    // write one final DEFLATE block choosing the cheapest of fixed, dynamic, and
+    // stored (BTYPE=00) encodings — the same comparison zlib's _tr_flush_block
+    // makes. `raw`/`raw_len` are the uncompressed bytes the block covers (needed
+    // only for the stored option). stored is only available when raw_len <=
+    // 65535 (a single stored block's LEN field is 16-bit); larger inputs rely on
+    // fixed/dynamic (multi-block support is tracked in TODO.md 9b).
+    void flush_best(bool is_final, const uint8_t* raw, size_t raw_len) {
+        lit_len_freqs[256] = std::max(lit_len_freqs[256], 1u);  // EOB always emitted
 
-        // HLIT = number of lit/len codes - 257; must include EOB (>= 257).
-        int num_litlen = 257;
-        for (int i = HUFFMAN_VALUE_COUNT - 1; i >= 0; i--)
-            if (litlen_lengths[i] != 0) { num_litlen = std::max(num_litlen, i + 1); break; }
-        // HDIST = number of distance codes - 1; at least 1.
-        int num_dist = 1;
-        for (int i = HUFFMAN_LENGTH_COUNT - 1; i >= 0; i--)
-            if (dist_lengths[i] != 0) { num_dist = std::max(num_dist, i + 1); break; }
+        DynamicPlan plan = prepare_dynamic();
+        size_t extra = compute_extra_bits();
 
-        // The literal/length and distance code lengths are concatenated and
-        // run-length encoded together (RFC 1951 §3.2.7).
-        std::vector<uint8_t> combined;
-        combined.reserve(num_litlen + num_dist);
-        combined.insert(combined.end(), litlen_lengths.begin(), litlen_lengths.begin() + num_litlen);
-        combined.insert(combined.end(), dist_lengths.begin(), dist_lengths.begin() + num_dist);
-        auto tokens = rle_code_lengths(combined);
+        // total byte cost of each option, all including the 3-bit block header
+        // (+7 then /8 rounds up to whole bytes).
+        size_t fix_bytes  = (3 + compute_fixed_bits() + extra + 7) / 8;
+        size_t dyn_bytes  = (3 + plan.data_bits + extra + plan.header_bits + 7) / 8;
+        size_t store_bytes = raw_len + 5;   // 1B (header+align) + 4B LEN/NLEN + data
+        bool can_store = (raw_len <= 65535);
 
-        // Frequency-count the code-length symbols and build their Huffman tree
-        // (code-length codes are capped at 7 bits, RFC 1951 §3.2.7).
-        uint32_t cl_freqs[19] = {};
-        for (const auto& t : tokens) cl_freqs[t.symbol]++;
-        auto cl_lengths = build_deflate_lengths(cl_freqs, 19, 7);
-        auto cl_codes = canonical_codes(cl_lengths);  // bit-reversed for BitWriter
-
-        // HCLEN: only emit code-length-code lengths up to the last non-zero one,
-        // in the permuted order; always at least 4.
-        int num_cl = 4;
-        for (int i = 18; i >= 0; i--)
-            if (cl_lengths[CODE_LENGTH_ORDER[i]] != 0) { num_cl = std::max(num_cl, i + 1); break; }
-
-        // --- emit the block ---
-        writer.writeBits(is_final ? 1 : 0, 1);   // BFINAL
-        writer.writeBits(0b10, 2);               // BTYPE = dynamic
-        writer.writeBits(num_litlen - 257, 5);   // HLIT
-        writer.writeBits(num_dist - 1, 5);       // HDIST
-        writer.writeBits(num_cl - 4, 4);         // HCLEN
-        for (int i = 0; i < num_cl; i++)
-            writer.writeBits(cl_lengths[CODE_LENGTH_ORDER[i]], 3);
-
-        // the run-length-encoded code-length sequence
-        for (const auto& t : tokens) {
-            writer.writeBits(cl_codes[t.symbol], cl_lengths[t.symbol]);
-            if (t.symbol == 16) writer.writeBits(t.extra, 2);
-            else if (t.symbol == 17) writer.writeBits(t.extra, 3);
-            else if (t.symbol == 18) writer.writeBits(t.extra, 7);
+        if (can_store && store_bytes <= fix_bytes && store_bytes <= dyn_bytes) {
+            emit_stored(raw, raw_len, is_final);
+        } else if (fix_bytes <= dyn_bytes) {
+            emit_fixed(is_final);          // tie -> fixed (no tree to transmit)
+        } else {
+            emit_dynamic(plan, is_final);
         }
-
-        // the compressed data, using the dynamic trees
-        auto litlen_codes = canonical_codes(litlen_lengths);
-        auto dist_codes = canonical_codes(dist_lengths);
-        for (LZ77Symbol s : block_buffer) {
-            if (!s.is_match) {
-                writer.writeBits(litlen_codes[s.literal], litlen_lengths[s.literal]);
-            } else {
-                write_match_dynamic(s, litlen_codes, litlen_lengths, dist_codes, dist_lengths);
-            }
-        }
-        writer.writeBits(litlen_codes[256], litlen_lengths[256]);  // end of block
-
-        block_buffer.clear();
-        lit_len_freqs.fill(0);
-        dist_freqs.fill(0);
+        finish_block();
     }
 
 private:
@@ -232,6 +180,17 @@ private:
     // emit a literal/length symbol's fixed Huffman code
     void write_litlen(uint16_t symbol) {
         writer.writeBits(fixed_lit_codes[symbol], fixed_lit_lengths[symbol]);
+    }
+
+    // emit the block data (no header, no cleanup) using fixed Huffman codes.
+    void emit_fixed(bool is_final) {
+        writer.writeBits(is_final ? 1 : 0, 1);  // BFINAL
+        writer.writeBits(0b01, 2);               // BTYPE = fixed Huffman
+        for (LZ77Symbol s : block_buffer) {
+            if (!s.is_match) write_litlen(s.literal);
+            else write_match(s);
+        }
+        write_litlen(256);  // end of block
     }
 
     void write_match(LZ77Symbol s) {
@@ -349,5 +308,148 @@ private:
             uint16_t extra = s.distance - DIST_INFO[dc.base].base;
             writer.writeBits(extra, dc.extra_bits);
         }
+    }
+
+    // -- block-type selection machinery (fixed / dynamic / stored) --
+
+    // everything needed to emit (or cost) a dynamic block, prepared once so the
+    // fixed-vs-dynamic-vs-stored comparison and the actual emit share one build.
+    struct DynamicPlan {
+        std::vector<uint8_t>  litlen_lengths;
+        std::vector<uint8_t>  dist_lengths;
+        std::vector<uint16_t> litlen_codes;   // bit-reversed for BitWriter
+        std::vector<uint16_t> dist_codes;
+        std::vector<CodeLengthToken> tokens;  // RLE'd code-length sequence
+        std::vector<uint8_t>  cl_lengths;     // code-length-code lengths
+        std::vector<uint16_t> cl_codes;
+        int num_litlen;
+        int num_dist;
+        int num_cl;
+        size_t data_bits;    // Σ freq·code_length (excludes length/distance extra bits)
+        size_t header_bits;  // HLIT/HDIST/HCLEN + code-length-code lengths + RLE stream
+    };
+
+    // build the dynamic trees + RLE + code-length tree and cost them, without
+    // emitting anything. assumes lit_len_freqs[256] already accounts for EOB.
+    DynamicPlan prepare_dynamic() {
+        DynamicPlan p{};
+        p.litlen_lengths = build_deflate_lengths(lit_len_freqs.data(), HUFFMAN_VALUE_COUNT, 15);
+        p.dist_lengths   = build_deflate_lengths(dist_freqs.data(), HUFFMAN_LENGTH_COUNT, 15);
+
+        // HLIT = number of lit/len codes - 257; must include EOB (>= 257).
+        p.num_litlen = 257;
+        for (int i = HUFFMAN_VALUE_COUNT - 1; i >= 0; i--)
+            if (p.litlen_lengths[i] != 0) { p.num_litlen = std::max(p.num_litlen, i + 1); break; }
+        // HDIST = number of distance codes - 1; at least 1.
+        p.num_dist = 1;
+        for (int i = HUFFMAN_LENGTH_COUNT - 1; i >= 0; i--)
+            if (p.dist_lengths[i] != 0) { p.num_dist = std::max(p.num_dist, i + 1); break; }
+
+        // concatenate lit/len + distance code lengths and RLE them together
+        std::vector<uint8_t> combined;
+        combined.reserve(p.num_litlen + p.num_dist);
+        combined.insert(combined.end(), p.litlen_lengths.begin(), p.litlen_lengths.begin() + p.num_litlen);
+        combined.insert(combined.end(), p.dist_lengths.begin(), p.dist_lengths.begin() + p.num_dist);
+        p.tokens = rle_code_lengths(combined);
+
+        // code-length Huffman tree (capped at 7 bits, RFC 1951 §3.2.7)
+        uint32_t cl_freqs[19] = {};
+        for (const auto& t : p.tokens) cl_freqs[t.symbol]++;
+        p.cl_lengths = build_deflate_lengths(cl_freqs, 19, 7);
+        p.cl_codes = canonical_codes(p.cl_lengths);
+
+        // HCLEN: emit up to the last non-zero code-length-code length, >= 4.
+        p.num_cl = 4;
+        for (int i = 18; i >= 0; i--)
+            if (p.cl_lengths[CODE_LENGTH_ORDER[i]] != 0) { p.num_cl = std::max(p.num_cl, i + 1); break; }
+
+        p.litlen_codes = canonical_codes(p.litlen_lengths);
+        p.dist_codes   = canonical_codes(p.dist_lengths);
+
+        // cost the data: Σ freq·code_length (extra bits added by the caller)
+        p.data_bits = 0;
+        for (size_t i = 0; i < HUFFMAN_VALUE_COUNT; i++)
+            p.data_bits += size_t(lit_len_freqs[i]) * p.litlen_lengths[i];
+        for (size_t i = 0; i < HUFFMAN_LENGTH_COUNT; i++)
+            p.data_bits += size_t(dist_freqs[i]) * p.dist_lengths[i];
+
+        // cost the header: 5 (HLIT) + 5 (HDIST) + 4 (HCLEN) + 3·num_cl code-length
+        // lengths + the RLE'd sequence (codes + their extra bits)
+        p.header_bits = 5 + 5 + 4 + size_t(3) * p.num_cl;
+        for (const auto& t : p.tokens) {
+            p.header_bits += p.cl_lengths[t.symbol];
+            if (t.symbol == 16) p.header_bits += 2;
+            else if (t.symbol == 17) p.header_bits += 3;
+            else if (t.symbol == 18) p.header_bits += 7;
+        }
+        return p;
+    }
+
+    // emit a dynamic block from a prepared plan (no cleanup).
+    void emit_dynamic(const DynamicPlan& p, bool is_final) {
+        writer.writeBits(is_final ? 1 : 0, 1);   // BFINAL
+        writer.writeBits(0b10, 2);               // BTYPE = dynamic
+        writer.writeBits(p.num_litlen - 257, 5);  // HLIT
+        writer.writeBits(p.num_dist - 1, 5);      // HDIST
+        writer.writeBits(p.num_cl - 4, 4);        // HCLEN
+        for (int i = 0; i < p.num_cl; i++)
+            writer.writeBits(p.cl_lengths[CODE_LENGTH_ORDER[i]], 3);
+
+        for (const auto& t : p.tokens) {
+            writer.writeBits(p.cl_codes[t.symbol], p.cl_lengths[t.symbol]);
+            if (t.symbol == 16) writer.writeBits(t.extra, 2);
+            else if (t.symbol == 17) writer.writeBits(t.extra, 3);
+            else if (t.symbol == 18) writer.writeBits(t.extra, 7);
+        }
+
+        for (LZ77Symbol s : block_buffer) {
+            if (!s.is_match) {
+                writer.writeBits(p.litlen_codes[s.literal], p.litlen_lengths[s.literal]);
+            } else {
+                write_match_dynamic(s, p.litlen_codes, p.litlen_lengths, p.dist_codes, p.dist_lengths);
+            }
+        }
+        writer.writeBits(p.litlen_codes[256], p.litlen_lengths[256]);  // end of block
+    }
+
+    // emit a stored (uncompressed) block. the block header is 3 bits, then the
+    // stream is byte-aligned, then LEN/NLEN (little-endian) and the raw bytes.
+    void emit_stored(const uint8_t* raw, size_t raw_len, bool is_final) {
+        writer.writeBits(is_final ? 1 : 0, 1);  // BFINAL
+        writer.writeBits(0b00, 2);               // BTYPE = stored
+        writer.alignToByte();
+        uint16_t len  = static_cast<uint16_t>(raw_len);
+        uint16_t nlen = static_cast<uint16_t>(~len);
+        writer.writeBits(len, 16);   // LSB-first -> little-endian on the wire
+        writer.writeBits(nlen, 16);
+        for (size_t i = 0; i < raw_len; i++) writer.writeBits(raw[i], 8);
+    }
+
+    // Σ freq·fixed_code_length for lit/len + distance (excludes extra bits).
+    size_t compute_fixed_bits() const {
+        size_t bits = 0;
+        for (size_t i = 0; i < HUFFMAN_VALUE_COUNT; i++)
+            bits += size_t(lit_len_freqs[i]) * fixed_lit_lengths[i];
+        for (size_t i = 0; i < HUFFMAN_LENGTH_COUNT; i++)
+            bits += size_t(dist_freqs[i]) * fixed_dist_lengths[i];
+        return bits;
+    }
+
+    // total length/distance extra bits across all matches in the block.
+    size_t compute_extra_bits() const {
+        size_t extra = 0;
+        for (LZ77Symbol s : block_buffer) {
+            if (!s.is_match) continue;
+            extra += length_to_code[s.length].extra_bits;
+            extra += distance_to_code[s.distance].extra_bits;
+        }
+        return extra;
+    }
+
+    // reset per-block state for the next block.
+    void finish_block() {
+        block_buffer.clear();
+        lit_len_freqs.fill(0);
+        dist_freqs.fill(0);
     }
 };
