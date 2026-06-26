@@ -24,6 +24,68 @@ input bytes ──► LZ77 (matches) ──► Huffman (symbols) ──► zlib 
 Decompression reverses this: parse the zlib container, decode DEFLATE blocks
 (`DeflateDecoder`), and verify the checksum.
 
+
+### Compression
+
+The three step compression pipeline utilizes LZ77 for compressing the input bytes first.
+It has a 32KB sliding window of past data, and for each new 3 byte tuple, it checks if a
+sequence with those 3 bytes has appeared in the sliding window.
+
+If a sequence has appeared, it emits a "reference" symbol, allowing up to 258 bytes to be encoded
+with a single symbol. The 3 byte tuples are checked via a hash table created with a linked list.
+The index of the latest match lives at `head[hash]`, the previous lives at
+`prev[prev_index % LZ77_WINDOW_SIZE]` - replace `prev_index` with any previous match index.
+The linked list allows any number of matches within the sliding window to be referenced to
+each other. Once going through the linked list, the best (longest) match is always chosen.
+
+The second step of the compression pipeline is Huffman coding. We first create a Huffman tree
+based on the input. This tree allows us to assign shorter codes than full bytes to the bytes.
+We effectively give the shortest bit sequence to the most common byte, the second shortest to
+the second most common byte etc. This allows us to compress the file efficiently, as the
+most frequent bytes take the lowest space to encode.
+
+Huffman trees work by iteratively merging the least frequent symbols to form a binary tree.
+We do this so that during the binary tree traversal, each right node will add a `1` to the
+Huffman code, whilst each traversal left will add a `0` to the code. All of the symbols
+live in leaf nodes, which means that there is no code collision.
+
+Huffman trees are created by creating heap of frequency-symbol pairs. The two least frequent
+codes are iteratively taken and merged into a new symbol. If only one code remains, it is our
+Huffman tree.
+
+### Decompression
+
+The Huffman tree is reconstructed at the start of decompression. We decode the tree from the
+compressed file, and then decode the compressed data byte by byte. For each decoded byte, we
+pass it into our LZ77 decoder. This again has a sliding window, and each LZ77 match allows it
+to copy data from the window into the output buffer.
+
+### Algorithm Choice
+
+The DEFLATE algorithm was chosen due to it having many existing use-cases (such as HTTP),
+which allows interfacing with many functioning programs. It is fully specified via RFC 1951,
+allowing anyone else to implement it and have compatible data compression and decompression.
+
+The wrapper around DEFLATE (zlib) was chosen due to its simplicity, as it only adds
+a few bytes as headers on top of the existing DEFLATE data, and allows it to be compressed
+and decompressed via standard zlib-compatible tools.
+
+Hashes are computed via FNV-1a due to its speed and relatively low collision rate, as it was
+created for hash tables, being previously used in Python for this purpose.
+
+### Alternative solutions
+
+Alternative hashing algorithms could have been chosen (such as SipHash), however, they are a lot
+more complex and do not provide much benefit - there are only 32K hashes within the window, and
+the linked list architecture allows us to find the best match anyways. A more complex hashing
+algorithm could decrease the speed of compression and would heavily increase the complexity of
+the code for low benefits.
+
+The zlib container was chosen due to its low overhead and interoperability with many existing tools.
+gzip could have been used as well, but gzip has overhead used by the filesystem - data such as 
+`mtime`, the OS, filename and file comments. This is not important for compression itself.
+
+
 ## File layout
 
 ```
@@ -191,3 +253,37 @@ CMake (C++23). The `deflate` executable links `main.cpp` + `fnv1a.cpp` +
 `*_test.cpp`. GoogleTest is fetched via `FetchContent` (pinned to v1.17.0). The
 system `zlib` is used only by the tests (interop checks), not by the codec
 itself.
+
+## Building the project
+
+I started building the project by first implementing LZ77. Initially it used pointers for data,
+but pointer arithmetic caused me way too many segmentation faults, and it did not carry any tangible
+benefit over storing indices into the window.
+
+After LZ77 compression & decompression were both done, I started working on Huffman trees. These
+took a while to understand for me, so simply building the trees was difficult. Additionally, it
+was important to verify that the algorithm outputs the *correct* Huffman tree - writing test cases
+for all of this was relatively difficult, but manageable. After Huffman trees were done,
+writing the final Huffman encoding was very simple - essentially just outputting the correct
+output symbol for each symbol on the input.
+
+Writing tests for each individual piece of code was very important to me. For things like a game,
+it's relatively easy to figure out if there is a bug somewhere - it's just visible. For dealing
+with compression of bytes, it's just not possible to "see" the bugs, they just appear - this was
+something that I ran into during LZ77 decoding, and from then on I was writing a lot more tests.
+
+## TODO
+
+- Streaming architecture for the whole compression algorithm based on fixed-size blocks, it would buffer even less data in memory.
+- Faster `findMatch` algorithm, it's the hottest code path and any improvements there would naturally lead to performance improvements.
+- Benchmarks, both for performance and compression ratios.
+
+## Final thoughts
+
+DEFLATE was very interesting as a project - reading RFC documentation and having to figure out
+what was intended, cross-referencing various sources for things that were unclear, researching
+more in depth for concepts that weren't explained well in RFCs. This was the most difficult part
+of the project - not writing the code, but trying to understand *what* code to write. I haven't
+checked, but I don't think there are that many reference implementations. Even if there were,
+trying to understand someone else's implementation without understanding what the code itself
+does would be basically impossible.
